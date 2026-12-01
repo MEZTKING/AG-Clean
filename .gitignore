@@ -7,6 +7,10 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 
+# PyInstaller build outputs
+build/
+dist/
+
 # Local SQLite scan database
 data/*.db
 data/*.db-wal

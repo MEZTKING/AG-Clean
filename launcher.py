@@ -1,4 +1,4 @@
-"""1-click Desktop Window Launcher for AG Clean.
+"""1-click Desktop Window Launcher for AG Clean (source & standalone .exe).
 
 Starts the local FastAPI backend + bundled React UI and opens it in a standalone
 desktop app window (Edge/Chrome --app mode) with graceful fallback to default browser.
@@ -19,8 +19,18 @@ from pathlib import Path
 
 import uvicorn
 
-ROOT_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT_DIR))
+if not getattr(sys, "frozen", False):
+    ROOT_DIR = Path(__file__).resolve().parent
+    sys.path.insert(0, str(ROOT_DIR))
+else:
+    # In --noconsole Windows .exe builds, stdout/stderr can be None.
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
+from backend.config import DATA_DIR, IS_FROZEN
+from backend.main import app as fastapi_app
 
 
 def find_available_port(preferred: int = 8765) -> int:
@@ -71,23 +81,28 @@ def find_chromium_app_browser() -> str | None:
     return None
 
 
-def open_desktop_window(url: str) -> None:
+def open_desktop_window(url: str) -> subprocess.Popen | None:
     browser = find_chromium_app_browser()
     if browser:
         try:
-            subprocess.Popen(
+            profile_dir = DATA_DIR / "app-profile"
+            profile_dir.mkdir(parents=True, exist_ok=True)
+            return subprocess.Popen(
                 [
                     browser,
                     f"--app={url}",
+                    f"--user-data-dir={profile_dir}",
                     "--window-size=1440,920",
+                    "--no-first-run",
+                    "--no-default-browser-check",
                 ],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
-            return
         except Exception:
             pass
     webbrowser.open(url)
+    return None
 
 
 def main() -> None:
@@ -100,10 +115,11 @@ def main() -> None:
     url = f"http://127.0.0.1:{port}"
 
     config = uvicorn.Config(
-        "backend.main:app",
+        fastapi_app,
         host="127.0.0.1",
         port=port,
         log_level="warning",
+        log_config=None if IS_FROZEN else uvicorn.config.LOGGING_CONFIG,
     )
     server = uvicorn.Server(config)
 
@@ -118,19 +134,30 @@ def main() -> None:
     print("  AG Clean — PC Storage Analyzer & Smart Organizer")
     print(f"  Running locally at: {url}")
     print("  Safe Mode Active: Recycle Bin + Protected System Guardrails")
-    print("  Press Ctrl+C in this window to stop AG Clean.")
+    print("  Close the AG Clean window or press Ctrl+C to exit.")
     print("============================================================")
 
+    browser_proc = None
+    launch_time = time.time()
     if not args.no_browser:
-        open_desktop_window(url)
+        browser_proc = open_desktop_window(url)
 
     try:
         while thread.is_alive():
-            time.sleep(0.5)
+            if browser_proc is not None and browser_proc.poll() is not None:
+                # If our dedicated app window ran for >3s and was closed by the user,
+                # exit the local server cleanly so no background process lingers.
+                if time.time() - launch_time > 3.0:
+                    server.should_exit = True
+                    break
+                # Otherwise Edge/Chrome handed off to an existing process; keep serving.
+                browser_proc = None
+            time.sleep(0.4)
     except KeyboardInterrupt:
         print("\nShutting down AG Clean...")
         server.should_exit = True
-        thread.join(timeout=5)
+
+    thread.join(timeout=5)
 
 
 if __name__ == "__main__":

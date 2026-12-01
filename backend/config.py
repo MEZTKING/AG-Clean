@@ -2,17 +2,30 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 APP_NAME = "AG Clean"
 APP_VERSION = "1.0.0"
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = ROOT_DIR / "data"
+IS_FROZEN = bool(getattr(sys, "frozen", False))
+
+if IS_FROZEN:
+    # PyInstaller extraction directory for bundled assets (frontend/dist)
+    BUNDLE_DIR = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    ROOT_DIR = Path(sys.executable).resolve().parent
+    # Store persistent SQLite scan database in %LOCALAPPDATA%\AG Clean\data
+    _local_app = os.environ.get("LOCALAPPDATA")
+    DATA_DIR = (Path(_local_app) / "AG Clean" / "data") if _local_app else (ROOT_DIR / "data")
+else:
+    ROOT_DIR = Path(__file__).resolve().parent.parent
+    BUNDLE_DIR = ROOT_DIR
+    DATA_DIR = ROOT_DIR / "data"
+
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 DB_PATH = DATA_DIR / "ag_clean.db"
-FRONTEND_DIST_DIR = ROOT_DIR / "frontend" / "dist"
+FRONTEND_DIST_DIR = BUNDLE_DIR / "frontend" / "dist"
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = int(os.environ.get("AG_CLEAN_PORT", "8765"))

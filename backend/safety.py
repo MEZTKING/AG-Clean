@@ -7,6 +7,7 @@ protected paths at the backend level.
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 from typing import Tuple
 
@@ -197,11 +198,16 @@ def classify_safety_zone(path: str) -> Tuple[str, str]:
                 return ("protected", "Git repository internals")
             return ("caution", f"Developer dependency/cache ({p})")
 
-    # Protect AG Clean's own folder so user doesn't accidentally delete the running app
+    # Protect AG Clean's own binary/directory so user doesn't delete the running app
     try:
-        app_root = str(Path(__file__).resolve().parent.parent).lower()
-        if low == app_root or low.startswith(app_root + "\\"):
-            return ("protected", "AG Clean application directory")
+        if getattr(sys, "frozen", False):
+            exe_path = str(Path(sys.executable).resolve()).lower()
+            if low == exe_path:
+                return ("protected", "AG Clean executable")
+        else:
+            app_root = str(Path(__file__).resolve().parent.parent).lower()
+            if low == app_root or low.startswith(app_root + "\\"):
+                return ("protected", "AG Clean application directory")
     except Exception:
         pass
 

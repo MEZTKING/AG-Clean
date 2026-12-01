@@ -17,7 +17,19 @@
   - Reverse any organization batch in 1 click from **History & Undo**.
   - All deletions go strictly to the **Windows Recycle Bin**.
 
-## Quick Launch
+## Option 1: Standalone Windows `.exe` (No Python or Node Required)
+
+1. Download **`AG-Clean.exe`** from the [GitHub Releases](https://github.com/MEZTKING/AG-Clean/releases) page.
+2. Double-click **`AG-Clean.exe`** — it launches directly into a standalone desktop app window and saves scan snapshots safely in `%LOCALAPPDATA%\AG Clean\data`.
+
+### Build the `.exe` Yourself
+Double-click **`build_exe.bat`** or run:
+```powershell
+.\.venv\Scripts\python.exe scripts\build_exe.py
+```
+This builds the React UI, generates the app icon (`assets/ag_clean.ico`), and packages a single-file **`dist\AG-Clean.exe`**.
+
+## Option 2: Run From Source
 
 Double-click **`AG Clean.bat`** in this folder (on a fresh clone, it automatically creates `.venv`, installs dependencies, and builds the React UI), or run from PowerShell:
 
@@ -27,7 +39,7 @@ Double-click **`AG Clean.bat`** in this folder (on a fresh clone, it automatical
 
 This starts the local server on `http://127.0.0.1:8765` and automatically opens AG Clean in a standalone desktop app window.
 
-### Requirements (Fresh Clone)
+### Requirements (Run From Source / Build EXE)
 - Windows 10 / 11
 - Python 3.11+
 - Node.js 18+ (only needed once to build `frontend/dist`)

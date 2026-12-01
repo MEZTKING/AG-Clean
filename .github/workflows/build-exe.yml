@@ -1,0 +1,75 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Python dependencies & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Run backend tests
+        run: pytest -v
+
+      - name: Build AG-Clean.exe
+        run: python scripts/build_exe.py
+
+      - name: Smoke-test AG-Clean.exe
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath ".\dist\AG-Clean.exe" -ArgumentList "--no-browser", "--port", "8789" -PassThru
+          try {
+            $ok = $false
+            for ($i = 0; $i -lt 30; $i++) {
+              Start-Sleep -Milliseconds 500
+              try {
+                $r = Invoke-WebRequest -Uri "http://127.0.0.1:8789/api/health" -UseBasicParsing -TimeoutSec 2
+                if ($r.StatusCode -eq 200) { $ok = $true; break }
+              } catch {}
+            }
+            if (-not $ok) { throw "AG-Clean.exe failed health check" }
+            $ui = Invoke-WebRequest -Uri "http://127.0.0.1:8789/" -UseBasicParsing -TimeoutSec 5
+            if ($ui.StatusCode -ne 200 -or $ui.Content -notmatch "AG Clean") {
+              throw "AG-Clean.exe failed UI check"
+            }
+            Write-Host "Smoke test passed!"
+          } finally {
+            if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          }
+
+      - name: Upload AG-Clean.exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AG-Clean-Windows-x64
+          path: dist/AG-Clean.exe
+
+      - name: Attach AG-Clean.exe to GitHub Release (on tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/AG-Clean.exe
